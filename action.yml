@@ -1,0 +1,45 @@
+name: "LaunchLint"
+description: "Pre-launch security audit for AI-built web apps (Supabase RLS, secrets, admin routes, CVEs)."
+author: "LaunchLint"
+branding:
+  icon: "shield"
+  color: "purple"
+inputs:
+  path:
+    description: "Directory to scan"
+    required: false
+    default: "."
+  fail-on:
+    description: "critical | high | medium | low | none"
+    required: false
+    default: "high"
+  online:
+    description: "Query OSV.dev for live CVE data (true/false)"
+    required: false
+    default: "true"
+  sarif:
+    description: "Also write launchlint.sarif for GitHub code scanning (true/false)"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: Run LaunchLint
+      shell: bash
+      run: |
+        python3 "${{ github.action_path }}/launchlint.py" scan "${{ inputs.path }}" \
+          --format md -o launchlint-report.md --fail-on "${{ inputs.fail-on }}" \
+          ${{ inputs.online == 'true' && '--online' || '' }}
+    - name: SARIF
+      if: ${{ inputs.sarif == 'true' && always() }}
+      shell: bash
+      run: |
+        python3 "${{ github.action_path }}/launchlint.py" scan "${{ inputs.path }}" \
+          --format sarif -o launchlint.sarif --fail-on none || true
+    - name: Summary
+      if: always()
+      shell: bash
+      run: |
+        if [ -f launchlint-report.md ]; then
+          cat launchlint-report.md >> "$GITHUB_STEP_SUMMARY"
+        fi

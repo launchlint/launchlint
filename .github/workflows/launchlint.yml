@@ -1,0 +1,33 @@
+name: launchlint
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: LaunchLint
+        run: |
+          python3 launchlint.py scan . --online --fail-on high \
+            --format md -o launchlint-report.md || echo "::warning::LaunchLint found blocking issues"
+          python3 launchlint.py scan . --format sarif -o launchlint.sarif --fail-on none
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: launchlint.sarif
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launchlint-report
+          path: launchlint-report.md

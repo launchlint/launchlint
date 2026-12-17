@@ -1,0 +1,12 @@
+{
+  "name": "clean-saas",
+  "private": true,
+  "dependencies": {
+    "next": "15.2.4",
+    "@supabase/supabase-js": "2.45.4",
+    "@supabase/ssr": "0.5.1"
+  },
+  "devDependencies": {
+    "typescript": "5.4.5"
+  }
+}
