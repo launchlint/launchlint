@@ -14,6 +14,8 @@ $ launchlint scan . --format md -o report.md
 ```
 
 > LaunchLint is a self-check, **not** a penetration test or a security certification. See [Scope and honesty](#scope-and-honesty).
+>
+> Landing page: https://launchlint.github.io/launchlint/ · Source: https://github.com/launchlint/launchlint
 
 ---
 

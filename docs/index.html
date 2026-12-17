@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaunchLint — the 90-second audit before you ship your AI-built app</title>
+<meta name="description" content="LaunchLint finds the four holes that sink AI-built launches: Supabase tables without RLS, leaked service_role keys, unauthenticated admin routes and vulnerable Next.js — and gives you the patch.">
+<meta name="theme-color" content="#08090A">
+<meta property="og:title" content="LaunchLint — audit before you ship">
+<meta property="og:description" content="Supabase RLS, leaked keys, open admin routes, vulnerable Next.js. One command, real file:line fixes.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2308090A'/%3E%3Cpath d='M9 17.5 13.5 22 23 10' stroke='%23C8FF5A' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --ink:#08090A;
+    --ink-2:#0E1012;
+    --panel:#121417;
+    --line:#23272B;
+    --line-soft:#1A1D20;
+    --text:#E9EAE6;
+    --muted:#9AA0A6;
+    --dim:#6D747A;
+    --accent:#C8FF5A;
+    --accent-dim:rgba(200,255,90,.12);
+    --crit:#FF6B6B;
+    --high:#FFA94D;
+    --med:#FFD43B;
+    --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+    --max:1120px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+  body{
+    margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);
+    font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(900px 500px at 50% -10%,rgba(200,255,90,.07),transparent 70%);
+  }
+  a{color:inherit}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+  .skip{position:absolute;left:-9999px}
+  .skip:focus{left:24px;top:12px;background:var(--accent);color:#000;padding:8px 14px;border-radius:6px;z-index:9}
+
+  /* nav */
+  header{border-bottom:1px solid var(--line-soft);position:sticky;top:0;background:rgba(8,9,10,.82);backdrop-filter:blur(12px);z-index:5}
+  nav{display:flex;align-items:center;justify-content:space-between;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.01em;text-decoration:none}
+  .mark{width:26px;height:26px;border-radius:7px;background:var(--accent);display:grid;place-items:center;color:#0A0B0C;font-family:var(--mono);font-size:15px;font-weight:700}
+  .nav-links{display:flex;gap:28px;align-items:center}
+  .nav-links a{color:var(--muted);text-decoration:none;font-size:15px}
+  .nav-links a:hover{color:var(--text)}
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;border-radius:8px;padding:11px 18px;
+    font-weight:600;font-size:15px;text-decoration:none;border:1px solid transparent;cursor:pointer;
+    transition:transform .12s ease,background .15s ease
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{background:var(--accent);color:#0A0B0C}
+  .btn-primary:hover{background:#D6FF7E}
+  .btn-ghost{border-color:var(--line);color:var(--text);background:transparent}
+  .btn-ghost:hover{border-color:#3A4045}
+  @media(max-width:760px){.nav-links a:not(.btn){display:none}}
+
+  /* hero */
+  .hero{padding:88px 0 56px;display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
+  @media(max-width:960px){.hero{grid-template-columns:1fr;gap:40px;padding:56px 0 40px}}
+  .eyebrow{font-family:var(--mono);font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 18px}
+  h1{font-size:clamp(34px,5vw,56px);line-height:1.06;letter-spacing:-.035em;margin:0 0 20px;font-weight:660}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:19px;color:var(--muted);max-width:33ch;margin:0 0 30px}
+  .cta-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .fineprint{font-size:13.5px;color:var(--dim);margin:16px 0 0}
+
+  /* terminal */
+  .term{background:var(--ink-2);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 24px 60px -30px rgba(0,0,0,.9)}
+  .term-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line-soft);background:#0B0C0E}
+  .dot{width:9px;height:9px;border-radius:50%;background:#2A2F34}
+  .term-title{margin-left:8px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+  pre{margin:0;padding:18px;font-family:var(--mono);font-size:12.8px;line-height:1.75;overflow-x:auto;color:#CBD0CE}
+  .c{color:var(--dim)}
+  .ok{color:var(--accent)}
+  .crit{color:var(--crit)}
+  .high{color:var(--high)}
+  .med{color:var(--med)}
+  .path{color:#7FB2FF}
+
+  /* sections */
+  section{padding:72px 0;border-top:1px solid var(--line-soft)}
+  .section-head{max-width:640px;margin-bottom:40px}
+  h2{font-size:clamp(24px,3.2vw,34px);line-height:1.15;letter-spacing:-.02em;margin:0 0 14px;font-weight:640}
+  .section-head p{color:var(--muted);margin:0;font-size:17px}
+  .grid-4{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media(max-width:800px){.grid-4{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+  .card h3{font-size:16.5px;margin:0 0 8px;font-weight:620;letter-spacing:-.01em}
+  .card p{margin:0;color:var(--muted);font-size:15px;line-height:1.55}
+  .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--crit)}
+  .card code{font-family:var(--mono);font-size:13px;background:#0B0D0F;border:1px solid var(--line-soft);border-radius:4px;padding:1px 5px;color:#D8DED9}
+
+  /* finding demo */
+  .finding{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+  @media(max-width:860px){.finding{grid-template-columns:1fr}}
+  .finding > div{padding:24px}
+  .finding > div + div{border-left:1px solid var(--line)}
+  @media(max-width:860px){.finding > div + div{border-left:0;border-top:1px solid var(--line)}}
+  .finding h4{margin:0 0 10px;font-size:14px;font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+  .finding pre{background:#0B0D0F;border:1px solid var(--line-soft);border-radius:8px;font-size:12.4px}
+
+  /* pricing */
+  .plans{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:900px){.plans{grid-template-columns:1fr}}
+  .plan{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px;display:flex;flex-direction:column}
+  .plan.featured{border-color:var(--accent);box-shadow:0 0 0 1px rgba(200,255,90,.25) inset,0 30px 60px -40px rgba(200,255,90,.35)}
+  .plan .name{font-family:var(--mono);font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
+  .price{font-size:38px;font-weight:660;letter-spacing:-.03em;line-height:1}
+  .price small{font-size:15px;font-weight:500;color:var(--dim);letter-spacing:0}
+  .plan ul{list-style:none;margin:20px 0 26px;padding:0;font-size:15px;color:var(--muted)}
+  .plan li{padding:7px 0 7px 24px;position:relative}
+  .plan li::before{content:"";position:absolute;left:2px;top:15px;width:11px;height:6px;border-left:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(-45deg)}
+  .plan .btn{margin-top:auto;justify-content:center}
+  .launch-note{font-family:var(--mono);font-size:12.5px;color:var(--accent);margin:0 0 12px}
+
+  /* faq */
+  details{border-bottom:1px solid var(--line-soft);padding:18px 0}
+  details summary{cursor:pointer;font-weight:600;font-size:16.5px;list-style-none;display:flex;justify-content:space-between;gap:16px}
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:"+";color:var(--dim);font-family:var(--mono)}
+  details[open] summary::after{content:"–"}
+  details p{color:var(--muted);font-size:15.5px;margin:12px 0 0;max-width:70ch}
+
+  /* waitlist */
+  .waitlist{display:flex;gap:10px;flex-wrap:wrap;max-width:520px}
+  input[type=email]{
+    flex:1 1 260px;background:#0B0D0F;border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:12px 14px;font-size:15px;font-family:inherit
+  }
+  input[type=email]:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .form-note{font-size:13px;color:var(--dim);margin:12px 0 0;max-width:52ch}
+  .flash{font-size:14px;color:var(--accent);margin:12px 0 0;min-height:1.2em}
+
+  footer{border-top:1px solid var(--line-soft);padding:36px 0 56px;color:var(--dim);font-size:13.5px}
+  footer .row{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+  .disclaimer{margin-top:14px;max-width:76ch;line-height:1.6}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header>
+  <div class="wrap">
+    <nav aria-label="Main">
+      <a class="brand" href="#top"><span class="mark" aria-hidden="true">L</span>LaunchLint</a>
+      <div class="nav-links">
+        <a href="#checks">What it checks</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+        <a class="btn btn-ghost" href="#waitlist">Get early access</a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap">
+    <section class="hero" id="top" style="border-top:0">
+      <div>
+        <p class="eyebrow">Pre-launch audit · Supabase · Next.js</p>
+        <h1>Your AI shipped an app.<br>It also shipped <em>four holes</em>.</h1>
+        <p class="lede">
+          LaunchLint reads your repo and finds the four mistakes that lose AI-built launches
+          their database: RLS off, keys in the bundle, open admin routes, vulnerable Next.js.
+          You get the file, the line, and the patch.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#pricing">Scan my repo — $39</a>
+          <a class="btn btn-ghost" href="#sample">See a real report</a>
+        </div>
+        <p class="fineprint">
+          Read-only · nothing uploaded · runs on your machine in ~90 seconds.
+        </p>
+      </div>
+
+      <div class="term" role="img" aria-label="Example LaunchLint output showing three critical findings">
+        <div class="term-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title">launchlint scan .</span></div>
+<pre><span class="c">$</span> launchlint scan . --format md
+  LaunchLint · 53 files · 118 ms
+  stack: Next.js, Stripe, Supabase
+
+   <span class="crit">DO NOT LAUNCH</span>   score 18/100
+  <span class="crit">CRITICAL</span> 3  <span class="high">HIGH</span> 4  <span class="med">MEDIUM</span> 2
+
+  <span class="crit">CRITICAL</span> Row Level Security is not
+           enabled on <span class="path">`invoices`</span>
+           <span class="path">supabase/migrations/0001.sql:8</span>
+
+  <span class="crit">CRITICAL</span> service_role key in source
+           <span class="path">.env:4</span>
+
+  <span class="crit">CRITICAL</span> Admin route has no session check
+           <span class="path">app/api/admin/users/route.ts:4</span>
+
+  <span class="high">HIGH</span>     next@14.2.3 (CVE-2025-29927)
+           <span class="path">package.json:9</span>
+
+<span class="ok">→ 3 fixes before launch, 4 after.</span></pre>
+      </div>
+    </section>
+  </div>
+
+  <section id="checks">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>The four things that actually break</h2>
+        <p>Not a 200-item checklist. The failures that show up in AI-generated apps again and again — each one a data breach waiting for a URL.</p>
+      </div>
+      <div class="grid-4">
+        <article class="card">
+          <p class="tag">Supabase</p>
+          <h3>A table with RLS off</h3>
+          <p><code>create table</code> without <code>enable row level security</code>. The anon key is public by design, so that table is readable by anyone who opens devtools. LaunchLint cross-references your migrations with the tables your client code actually queries.</p>
+        </article>
+        <article class="card">
+          <p class="tag">Secrets</p>
+          <h3>A key in the bundle</h3>
+          <p>Every <code>NEXT_PUBLIC_*</code> value is inlined into the JavaScript your visitors download. We decode JWTs and check the payload for <code>"role": "service_role"</code> — the key that bypasses RLS entirely — instead of guessing from a prefix.</p>
+        </article>
+        <article class="card">
+          <p class="tag">Next.js</p>
+          <h3>An open admin route</h3>
+          <p><code>app/api/admin/users/route.ts</code> that works in preview because you were logged in. In production the URL is public. We flag admin-shaped handlers with no session lookup, and stay quiet for signature-verified webhooks.</p>
+        </article>
+        <article class="card">
+          <p class="tag">Dependencies</p>
+          <h3>A version with a CVE</h3>
+          <p>Next.js &lt; 14.2.25 / 15.2.3 carries CVE-2025-29927: one header bypasses your middleware auth. We check your exact versions against a curated snapshot and the live OSV.dev feed.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="sample">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>What a finding looks like</h2>
+        <p>The report is written for the person who has to fix it: what it is, why it matters, and a patch that compiles.</p>
+      </div>
+      <div class="finding">
+        <div>
+          <h4>Found</h4>
+<pre><span class="crit">CRITICAL</span> · LL-SB-003
+Row Level Security is not enabled on `invoices`
+<span class="path">supabase/migrations/0001_init.sql:8</span>
+
+IMPACT
+The anon key ships in your browser bundle.
+RLS off means it can read and write `invoices`
+through Supabase's REST API — even though your
+UI never shows it.
+Browser code queries it at
+app/dashboard/page.tsx:24.</pre>
+        </div>
+        <div>
+          <h4>Fix</h4>
+<pre><span class="c">-- migrations/0002_rls.sql</span>
+alter table public.invoices
+  enable row level security;
+
+create policy "invoices_owner_rw"
+  on public.invoices
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+<span class="c">-- verify with the public key:</span>
+<span class="c">-- curl "$URL/rest/v1/invoices?select=*" \</span>
+<span class="c">--   -H "apikey: $ANON_KEY"   →  [] or 401</span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Pricing</h2>
+        <p>You are about to take payments from strangers. This is cheaper than a single hour of the consultant you would otherwise call.</p>
+      </div>
+      <div class="plans">
+        <article class="plan">
+          <p class="name">Single scan</p>
+          <p class="price">$39</p>
+          <ul>
+            <li>One repo, one full report</li>
+            <li>Markdown + JSON + SARIF</li>
+            <li>Every finding with a paste-ready fix</li>
+            <li>One free re-scan after you fix</li>
+            <li>Run it yourself, nothing uploaded</li>
+          </ul>
+          <a class="btn btn-primary" href="#waitlist">Start a scan</a>
+        </article>
+        <article class="plan featured">
+          <p class="name">Founder · monthly</p>
+          <p class="launch-note">Launch price — first 20</p>
+          <p class="price">$29 <small>/ mo</small></p>
+          <ul>
+            <li>3 repositories, re-scanned weekly</li>
+            <li>Delta report: what changed since last week</li>
+            <li>CI action + SARIF for GitHub code scanning</li>
+            <li>Live CVE feed (OSV) on every run</li>
+            <li>Cancel with one click</li>
+          </ul>
+          <a class="btn btn-primary" href="#waitlist">Claim launch price</a>
+        </article>
+        <article class="plan">
+          <p class="name">Team</p>
+          <p class="price">$79 <small>/ mo</small></p>
+          <ul>
+            <li>10 repositories, 5 seats</li>
+            <li>Pull-request comments on new findings</li>
+            <li>Private report links for clients</li>
+            <li>Priority email support</li>
+          </ul>
+          <a class="btn btn-ghost" href="#waitlist">Talk to us</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <div class="section-head"><h2>Straight answers</h2></div>
+      <details open>
+        <summary>Is this a penetration test?</summary>
+        <p>No. LaunchLint reads your files and reports what a static audit can prove. It does not attack your running app, does not cover business-logic authorization, and does not certify anything. If you need a pen test or SOC 2, you need a different vendor — and we will say so in the report.</p>
+      </details>
+      <details>
+        <summary>Does my code leave my machine?</summary>
+        <p>No. The CLI runs locally and uploads nothing. The only network call is the optional CVE lookup, which sends package names and version numbers to OSV.dev — never file contents or paths.</p>
+      </details>
+      <details>
+        <summary>What if my Supabase policies live only in the dashboard?</summary>
+        <p>Then no file-based scanner can see them, and a tool that claims otherwise is guessing. LaunchLint tells you exactly that and gives you the two commands (<code>supabase link</code>, <code>supabase db pull</code>) to commit the schema so it can be checked next time.</p>
+      </details>
+      <details>
+        <summary>Will it drown me in false positives?</summary>
+        <p>That is the whole design goal. Signature-verified webhooks are not reported. Public catalogue policies are medium, not critical. Plain Postgres projects get one informational note instead of five RLS alarms. Secrets are redacted so you can paste a report into a ticket.</p>
+      </details>
+      <details>
+        <summary>Do you keep the reports?</summary>
+        <p>For a self-serve scan: no, the report is a file on your disk. For team plans with private report links, reports are encrypted at rest and deleted 30 days after the subscription ends.</p>
+      </details>
+    </div>
+  </section>
+
+  <section id="waitlist">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Run it before your next deploy</h2>
+        <p>Leave an email and we will send the checkout link the moment it opens — plus the free “12 checks before you take payments” checklist.</p>
+      </div>
+      <form class="waitlist" id="wl" novalidate>
+        <label for="email" class="skip">Email</label>
+        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@your-app.com" required>
+        <button class="btn btn-primary" type="submit">Get early access</button>
+      </form>
+      <p class="flash" id="flash" role="status" aria-live="polite"></p>
+      <p class="form-note">
+        This page is a working preview: the form is not connected to a mailing list yet, so pressing it will not send anything anywhere.
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="row">
+      <span>© 2026 LaunchLint</span>
+      <span>Built for people shipping alone. · <a href="https://github.com/launchlint/launchlint">Source on GitHub</a></span>
+    </div>
+    <p class="disclaimer">
+      LaunchLint is an automated self-check. It is not a penetration test, not a security certification,
+      and not a guarantee that an application is safe. It reads the files you point it at; anything that
+      exists only in a hosted dashboard is outside its reach. Reports describe the state of the code at scan time.
+    </p>
+  </div>
+</footer>
+
+<script>
+  const form = document.getElementById('wl');
+  const flash = document.getElementById('flash');
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const email = document.getElementById('email').value.trim();
+    if (!email || !email.includes('@')) {
+      flash.textContent = 'That email does not look right.';
+      return;
+    }
+    flash.textContent = 'Preview build — nothing was sent, and no address was stored.';
+  });
+</script>
+</body>
+</html>
