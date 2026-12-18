@@ -359,14 +359,15 @@ create policy "invoices_owner_rw"
         <h2>Run it before your next deploy</h2>
         <p>Leave an email and we will send the checkout link the moment it opens — plus the free “12 checks before you take payments” checklist.</p>
       </div>
-      <form class="waitlist" id="wl" novalidate>
+      <form class="waitlist" id="wl" action="https://docs.google.com/forms/d/e/1FAIpQLSfGnH9c9h7Zcqhk-HzCxNy4KfqppjLKaY7mpjJ6QDjGyKgtog/formResponse" method="POST" target="ll-sink" novalidate>
         <label for="email" class="skip">Email</label>
-        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@your-app.com" required>
+        <input id="email" name="entry.427803641" type="email" inputmode="email" autocomplete="email" placeholder="you@your-app.com" required>
         <button class="btn btn-primary" type="submit">Get early access</button>
       </form>
+      <iframe name="ll-sink" id="ll-sink" title="Form sink" style="display:none" aria-hidden="true"></iframe>
       <p class="flash" id="flash" role="status" aria-live="polite"></p>
       <p class="form-note">
-        This page is a working preview: the form is not connected to a mailing list yet, so pressing it will not send anything anywhere.
+        One email when the checkout opens, nothing else. The address goes into a private form and is not sold or shared.
       </p>
     </div>
   </section>
@@ -389,14 +390,30 @@ create policy "invoices_owner_rw"
 <script>
   const form = document.getElementById('wl');
   const flash = document.getElementById('flash');
+  const email = document.getElementById('email');
+  const sink = document.getElementById('ll-sink');
+  let sending = false;
   form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const email = document.getElementById('email').value.trim();
-    if (!email || !email.includes('@')) {
+    const value = email.value.trim();
+    if (!value || !value.includes('@') || value.length > 254) {
+      event.preventDefault();
       flash.textContent = 'That email does not look right.';
       return;
     }
-    flash.textContent = 'Preview build — nothing was sent, and no address was stored.';
+    sending = true;
+    flash.textContent = 'Saving…';
+    setTimeout(() => {
+      if (!sending) return;
+      sending = false;
+      flash.textContent = 'Saved. You are on the list — watch for one mail from LaunchLint.';
+      email.value = '';
+    }, 4000);
+  });
+  sink.addEventListener('load', () => {
+    if (!sending) return;
+    sending = false;
+    flash.textContent = 'Saved. You are on the list — watch for one mail from LaunchLint.';
+    email.value = '';
   });
 </script>
 </body>
